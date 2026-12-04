@@ -727,11 +727,7 @@ class InputArea:
                                editing_mode=EditingMode.VI if vim else EditingMode.EMACS)
         if log is not None:
             hold_screen(self.app)
-
-            def copied(text: str) -> None:
-                copy_to_clipboard(text, self.app.output)
-                self.flash(f"Copied {len(text)} characters", 2.0)
-            log.on_copy = copied
+            log.on_copy = self.copy
         self.app.ttimeoutlen = 0.1            # a lone Esc acts at once; Esc then Enter still adds a line
         self.app.timeoutlen = 0.15            # (Esc is also the start of Esc-Enter: wait for that only briefly)
         threading.Thread(target=self._animate, daemon=True).start()
@@ -854,6 +850,25 @@ class InputArea:
                     self.slam = None
                 self.app.invalidate()
         threading.Thread(target=tick, daemon=True).start()
+
+    def copy(self, text: str) -> None:
+        copy_to_clipboard(text, self.app.output)
+        self.flash(f"Copied {len(text)} characters", 2.0)
+
+    def copy_selection(self) -> bool:
+        """Ctrl-C with text selected in the input or the log: copied, and the selection let go. Many terminals send
+        Ctrl-Shift-C as a plain Ctrl-C, which cleared what was being written or stopped the turn."""
+        text = ""
+        if self.buffer.selection_state is not None:
+            text = self.buffer.copy_selection().text
+        elif self.log is not None and self.log.selected():
+            text = self.log.selected()
+            with self.log.lock:
+                self.log.sel = None
+            self.log.on_change()
+        if text:
+            self.copy(text)
+        return bool(text)
 
     def clear_input(self) -> None:
         """Esc Esc or Ctrl-C on what is typed: cleared, not lost; ↑ brings it back, as it does a sent message."""
@@ -1096,7 +1111,9 @@ class InputArea:
 
         @kb.add("c-c")
         def _(event: Any) -> None:
-            if self.finding:
+            if self.copy_selection():
+                pass
+            elif self.finding:
                 self.end_find()
             elif self.host.busy:
                 self.host.interrupt()

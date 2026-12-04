@@ -75,6 +75,7 @@ input and a footer with the model, context use and cost.
 | Ctrl-G, Ctrl-X Ctrl-E | write the message in `$VISUAL` or `$EDITOR`; what is saved comes back to send |
 | Ctrl-Z | suspend to the shell; `fg` brings it back |
 | Esc, Ctrl-C | stop the turn (the model call and the running command); the model keeps what it had written |
+| Ctrl-C (or Ctrl-Shift-C) on a selection | copy the text selected in the input or the output, instead of clearing or stopping |
 | Esc Esc | clear the input (↑ brings it back), or rewind to before one of your messages |
 | Ctrl-V | paste an image (or drag an image file in) |
 | Ctrl-O | show the commands' output in full (a running one as it comes), and fold it again |

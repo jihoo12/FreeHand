@@ -834,3 +834,37 @@ def test_the_model_list_is_kept_and_fetched_again_behind_it_when_old(monkeypatch
     ui.warm_models(other)
     wait_until(lambda: ui.models_key(other) in ui._models_seen, what="the warm fetch")
     assert len(calls) == 3
+
+
+# ---- Ctrl-C on a selection ----------------------------------------------------------------------------------------- #
+def test_ctrl_c_on_a_selection_copies_it_instead_of_clearing_the_input_or_stopping_the_turn(monkeypatch):
+    from prompt_toolkit.keys import Keys
+    from prompt_toolkit.selection import SelectionState
+    copied, stopped = [], []
+    monkeypatch.setattr(tui, "copy_to_clipboard", lambda text, output: copied.append(text))
+    log = tui.ScreenLog()
+    log.lines, log.height = ["first line of the reply", "second line"], 2
+    area = tui.InputArea(host(footer_parts=lambda: ("m", None, ""), interrupt=lambda: stopped.append(1)),
+                         commands={}, files=None, history=InMemoryHistory(), style=style.pt_style(DARK),
+                         input=create_pipe_input().__enter__(), output=Sized(80), log=log)
+    ctrl_c = area.app.key_bindings.get_bindings_for_keys((Keys.ControlC,))[-1].handler
+    event = SimpleNamespace(app=area.app)
+
+    area.buffer.set_document(Document("a half-written message", 0))      # a selection in the input (select all)
+    area.buffer.selection_state = SelectionState(0)
+    area.buffer.cursor_position = len(area.buffer.text)
+    ctrl_c(event)
+    assert copied == ["a half-written message"] and area.buffer.text == "a half-written message"
+    assert area.buffer.selection_state is None
+    ctrl_c(event)                                                         # nothing selected: clears as before
+    assert area.buffer.text == "" and copied == ["a half-written message"]
+
+    area.host.busy = True                                                 # a drag over the output while it works
+    log.press(0, 0)
+    log.drag(0, 5)
+    log.release()
+    assert copied[-1] == "first" and log.selected() == "first"
+    ctrl_c(event)
+    assert copied[-1] == "first" and stopped == [] and log.selected() == ""
+    ctrl_c(event)                                                         # the selection let go: it stops the turn
+    assert stopped == [1]
